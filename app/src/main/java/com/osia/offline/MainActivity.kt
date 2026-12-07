@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,6 +33,8 @@ private fun OsiaApp() {
     val scope = rememberCoroutineScope()
     val workManager = remember { WorkManager.getInstance(context) }
     val modelFile = remember { ModelFiles.modelFile(context) }
+    val chatDao = remember { ChatDatabase.get(context).messages() }
+    val chatMessages = remember { chatDao.observeAll() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var prompt by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var answer by remember { mutableStateOf("") }
@@ -94,7 +98,7 @@ private fun OsiaApp() {
                     selectedImage?.let { Text("फोटो चुनी गई है।") }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.bodyLarge)
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {\n                        items(chatMessages.value, key = { it.id }) { message ->\n                            Surface(color = if (message.role == "user") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {\n                                Column(Modifier.fillMaxWidth().padding(12.dp)) {\n                                    Text(if (message.role == "user") "आप" else "OSIA", style = MaterialTheme.typography.labelMedium)\n                                    Text(message.content)\n                                }\n                            }\n                        }\n                    }
                 }
                 Spacer(Modifier.weight(1f))
                 Text("मॉडल फोन पर चलता है। AI जवाब बनाने के लिए कोई सर्वर/API कॉल नहीं है।")
