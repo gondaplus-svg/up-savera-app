@@ -1,5 +1,7 @@
 package com.osia.offline
 
+import android.content.Context
+import android.os.StatFs
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.Data
@@ -9,7 +11,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-class ModelDownloadWorker(context: android.content.Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     companion object {
         const val UNIQUE_WORK = "gemma4_e2b_model_download"
         const val KEY_PROGRESS = "progress"
@@ -25,37 +27,53 @@ class ModelDownloadWorker(context: android.content.Context, params: WorkerParame
         return try {
             if (target.exists() && target.length() == ModelFiles.EXPECTED_BYTES && sha256(target) == EXPECTED_SHA256) return Result.success()
             target.delete()
-            temp.delete()
-            val client = OkHttpClient.Builder().callTimeout(3, TimeUnit.HOURS).build()
-            val request = Request.Builder().url(MODEL_URL).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return Result.retry()
+            val freeBytes = StatFs(dir.absolutePath).availableBytes
+            if (freeBytes < ModelFiles.EXPECTED_BYTES + 256L * 1024 * 1024) return Result.failure()
+            val offset = if (temp.exists()) temp.length() else 0L
+            if (offset > ModelFiles.EXPECTED_BYTES) temp.delete()
+            val safeOffset = if (offset > ModelFiles.EXPECTED_BYTES) 0L else offset
+            val builder = Request.Builder().url(MODEL_URL)
+            if (safeOffset > 0) builder.header("Range", "bytes=$safeOffset-")
+            val client = OkHttpClient.Builder().callTimeout(4, TimeUnit.HOURS).build()
+            client.newCall(builder.build()).execute().use { response ->
+                if (safeOffset > 0 && response.code == 200) {
+                    temp.delete()
+                } else if (safeOffset > 0 && response.code != 206) {
+                    return Result.retry()
+                } else if (safeOffset == 0L && !response.isSuccessful) {
+                    return Result.retry()
+                }
                 val body = response.body ?: return Result.failure()
-                val declared = body.contentLength()
-                var copied = 0L
+                val append = safeOffset > 0 && response.code == 206
+                var copied = if (append) safeOffset else 0L
                 body.byteStream().use { input ->
-                    temp.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(1024 * 1024)
-                        while (true) {
-                            if (isStopped) return Result.failure()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            copied += count
-                            val pct = ((copied * 100) / ModelFiles.EXPECTED_BYTES).toInt().coerceIn(0, 99)
-                            setProgress(Data.Builder().putInt(KEY_PROGRESS, pct).build())
+                    temp.outputStream().buffered().let { raw ->
+                        val output = if (append) java.io.BufferedOutputStream(java.io.FileOutputStream(temp, true)) else raw
+                        output.use {
+                            val buffer = ByteArray(1024 * 1024)
+                            while (true) {
+                                if (isStopped) return Result.retry()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                it.write(buffer, 0, count)
+                                copied += count
+                                val pct = ((copied * 100) / ModelFiles.EXPECTED_BYTES).toInt().coerceIn(0, 99)
+                                setProgress(Data.Builder().putInt(KEY_PROGRESS, pct).build())
+                            }
                         }
                     }
                 }
-                if (copied != ModelFiles.EXPECTED_BYTES || (declared > 0 && copied != declared)) return Result.failure()
+                if (copied != ModelFiles.EXPECTED_BYTES) return Result.retry()
             }
-            if (sha256(temp) != EXPECTED_SHA256) return Result.failure()
+            if (sha256(temp) != EXPECTED_SHA256) {
+                temp.delete()
+                return Result.failure()
+            }
             if (!temp.renameTo(target)) return Result.failure()
             setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
             Result.success()
         } catch (_: Exception) {
-            temp.delete()
-            if (runAttemptCount < 4) Result.retry() else Result.failure()
+            if (runAttemptCount < 5) Result.retry() else Result.failure()
         }
     }
 
