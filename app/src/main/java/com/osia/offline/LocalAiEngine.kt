@@ -1,0 +1,51 @@
+package com.osia.offline
+
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import kotlinx.coroutines.flow.collect
+import java.io.File
+
+class LocalAiEngine(private val model: File) : AutoCloseable {
+    private var engine: Engine? = null
+    private var conversation: com.google.ai.edge.litertlm.Conversation? = null
+
+    suspend fun initialize() {
+        check(model.isFile && model.length() == ModelFiles.EXPECTED_BYTES) { "स्थानीय मॉडल मौजूद नहीं है या अधूरा है।" }
+        val localEngine = Engine(
+            EngineConfig(
+                modelPath = model.absolutePath,
+                backend = Backend.CPU(),
+                visionBackend = Backend.CPU()
+            )
+        )
+        localEngine.initialize()
+        engine = localEngine
+        conversation = localEngine.createConversation()
+    }
+
+    suspend fun ask(prompt: String, image: File?): String {
+        require(prompt.isNotBlank() || image != null) { "सवाल लिखें या फोटो चुनें।" }
+        val chat = checkNotNull(conversation) { "AI इंजन शुरू नहीं हुआ है।" }
+        val contents = if (image == null) null else Contents.of(
+            Content.ImageFile(image.absolutePath),
+            Content.Text(prompt.ifBlank { "इस फोटो का विस्तार से विश्लेषण करें।" })
+        )
+        val result = StringBuilder()
+        if (contents == null) {
+            chat.sendMessageAsync(prompt).collect { result.append(it.toString()) }
+        } else {
+            chat.sendMessageAsync(contents).collect { result.append(it.toString()) }
+        }
+        return result.toString().ifBlank { "मॉडल ने कोई टेक्स्ट जवाब नहीं दिया।" }
+    }
+
+    override fun close() {
+        conversation?.close()
+        conversation = null
+        engine?.close()
+        engine = null
+    }
+}
