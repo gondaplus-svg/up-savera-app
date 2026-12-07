@@ -18,12 +18,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Install Rush 2
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/shreyashsaitwal/rush-cli/main/scripts/install/install.sh | bash
-          echo "$HOME/.rush/bin" >> "$GITHUB_PATH"
-      - name: Show Rush version
-        run: rush --version
+      - name: Set up Rush 2
+        uses: shreyashsaitwal/rush-cli@v2
       - name: Build OSIA AIX
         working-directory: extension
         run: rush build
