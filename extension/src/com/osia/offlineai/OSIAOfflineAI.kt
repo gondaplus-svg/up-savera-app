@@ -106,6 +106,22 @@ class OSIAOfflineAI(container: ComponentContainer) :
         }
     }
 
+    @SimpleFunction(description = "Return the app-private destination path for the Gemma model.")
+    fun DefaultModelPath(): String {
+        val directory = File(form.filesDir, "models")
+        if (!directory.exists()) directory.mkdirs()
+        return File(directory, "gemma-4-E2B-it.litertlm").absolutePath
+    }
+
+    @SimpleFunction(description = "Return true only when the expected model file exists with the exact byte length and SHA-256.")
+    fun IsModelVerified(): Boolean {
+        val file = File(DefaultModelPath())
+        if (!file.isFile || file.length() != 2588147712L) return false
+        return try {
+            sha256File(file).equals("181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c", ignoreCase = true)
+        } catch (_: Throwable) { false }
+    }
+
     @SimpleFunction(description = "Set the absolute path of the verified .litertlm model in app-private storage.")
     fun SetModelPath(path: String) {
         modelPath = path.trim()
