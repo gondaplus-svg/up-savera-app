@@ -1,0 +1,38 @@
+name: Kodular extension build
+on:
+  push:
+    branches: [kodular-aia-integration]
+    paths:
+      - "extension/**"
+      - ".github/workflows/kodular-extension-build.yml"
+  pull_request:
+    paths:
+      - "extension/**"
+  workflow_dispatch:
+jobs:
+  build-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Rush 2
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/shreyashsaitwal/rush-cli/main/scripts/install/install.sh | bash
+          echo "$HOME/.rush/bin" >> "$GITHUB_PATH"
+      - name: Show Rush version
+        run: rush --version
+      - name: Build OSIA AIX
+        working-directory: extension
+        run: rush build
+      - name: Upload AIX and generated block docs
+        uses: actions/upload-artifact@v4
+        with:
+          name: OSIA-Kodular-Extension
+          path: |
+            extension/out/*.aix
+            extension/out/*.md
+          if-no-files-found: error
+          retention-days: 14
