@@ -161,7 +161,7 @@ class OSIAOfflineAI(container: ComponentContainer) :
                 active.createConversation().use { conversation ->
                     val output = StringBuilder()
                     conversation.sendMessageAsync(prompt).catch { throw it }.collect { message ->
-                        val chunk = message.text
+                        val chunk = message.toString()
                         output.append(chunk)
                         post { TokenGenerated(chunk) }
                     }
@@ -184,10 +184,10 @@ class OSIAOfflineAI(container: ComponentContainer) :
             try {
                 active.createConversation().use { conversation ->
                     val response = conversation.sendMessage(Contents.of(
-                        Content.ImageFile(image.absolutePath),
-                        Content.Text(prompt.ifBlank { "Describe this image." })
+                        Content.Text(prompt.ifBlank { "Describe this image." }),
+                        Content.ImageFile(image.absolutePath)
                     ))
-                    post { GotResponse(response.text) }
+                    post { GotResponse(response.toString()) }
                 }
             } catch (t: Throwable) {
                 post { ErrorOccurred("VISION_FAILED", t.message ?: t.javaClass.simpleName) }
@@ -258,6 +258,5 @@ class OSIAOfflineAI(container: ComponentContainer) :
     fun onDelete() {
         scope.cancel()
         closeEngineInternal()
-        super.onDelete()
     }
 }
