@@ -1,0 +1,47 @@
+# OSIA Offline AI — Kodular Extension
+
+This is the first native-extension implementation track for the single-file Kodular AIA deliverable.
+
+## Fixed runtime
+
+- Model: Gemma 4 E2B IT in LiteRT-LM format
+- Runtime: Google LiteRT-LM Android Kotlin API
+- Inference: on-device only; no cloud AI endpoint or server fallback
+- Extension builder: Rush 2 (Kotlin + Maven/AAR dependency support)
+
+## Current block surface
+
+| Block | Purpose |
+|---|---|
+| SetModelPath(path) | Point to a local model file |
+| Initialize() | Initialize GPU engine; retry with CPU if GPU initialization fails |
+| GenerateText(prompt) | Stream local text generation |
+| AnalyzeImage(path, prompt) | Send local image plus prompt to multimodal inference |
+| Sha256(path) | Calculate SHA-256 of a local file |
+| CloseEngine() | Release engine resources |
+
+Events: StatusChanged, TokenGenerated, GotResponse, ErrorOccurred.
+
+## Important implementation status
+
+This is a source-level first pass, not a released or verified AIX. The GitHub Actions workflow is intended to compile it. Compilation may expose Rush metadata, Kotlin API, dependency shading, or native-library keep-rule changes that must be corrected before packaging.
+
+The downloader and the AIA designer/blocks are separate remaining work:
+1. Add resumable model download with exact byte-count and SHA-256 enforcement.
+2. Confirm the model URL and pinned model revision against the model card.
+3. Add persistent local chat history and cancellation.
+4. Build the AIA Screen1 designer metadata and connected blocks.
+5. Import the AIA into Kodular and test the final APK in airplane mode for both text and image input.
+
+Do not label the deliverable complete until the AIX build, AIA import, APK build, model verification, and offline inference gates all pass.
+
+## Build
+
+Rush 2 requires JDK 17+. From this directory:
+
+```sh
+rush deps sync
+rush build
+```
+
+The output AIX is written under `out/`.
