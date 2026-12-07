@@ -1,5 +1,6 @@
 package com.osia.offlineai
 
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.google.appinventor.components.annotations.Extension
@@ -192,8 +193,23 @@ class OSIAOfflineAI(container: ComponentContainer) :
     @SimpleFunction(description = "Analyze a local image file with a prompt using the multimodal model.")
     fun AnalyzeImage(imagePath: String, prompt: String) {
         val active = engine
-        val image = File(imagePath)
         if (active == null) { ErrorOccurred("ENGINE_NOT_READY", "Initialize the model first."); return }
+        val image = try {
+            when {
+                imagePath.startsWith("content://") -> {
+                    val copied = File(form.cacheDir, "osia_image_" + System.currentTimeMillis() + ".jpg")
+                    val input = form.contentResolver.openInputStream(Uri.parse(imagePath))
+                        ?: throw IllegalStateException("Cannot open selected image URI.")
+                    input.use { source -> copied.outputStream().use { target -> source.copyTo(target) } }
+                    copied
+                }
+                imagePath.startsWith("file://") -> File(Uri.parse(imagePath).path ?: "")
+                else -> File(imagePath)
+            }
+        } catch (t: Throwable) {
+            ErrorOccurred("IMAGE_NOT_READABLE", t.message ?: "Image file cannot be read.")
+            return
+        }
         if (!image.isFile || !image.canRead()) { ErrorOccurred("IMAGE_NOT_READABLE", "Image file cannot be read."); return }
         if (!busy.compareAndSet(false, true)) { ErrorOccurred("BUSY", "The model is processing another request."); return }
         scope.launch {
@@ -204,6 +220,7 @@ class OSIAOfflineAI(container: ComponentContainer) :
                         Content.ImageFile(image.absolutePath)
                     ))
                     post { GotResponse(response.toString()) }
+                if (imagePath.startsWith("content://")) image.delete()
                 }
             } catch (t: Throwable) {
                 post { ErrorOccurred("VISION_FAILED", t.message ?: t.javaClass.simpleName) }
