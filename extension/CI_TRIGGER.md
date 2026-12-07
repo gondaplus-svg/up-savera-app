@@ -1,3 +1,3 @@
-# CI diagnostic trigger
+# CI diagnostic trigger — retry
 
-This file intentionally triggers the Kodular extension GitHub Actions workflow so its real build result and diagnostics can be inspected. It does not represent a completed extension build.
+A second push-based attempt to trigger the Kodular extension build workflow and capture its real build diagnostics. This file is not a completed extension or AIA.
