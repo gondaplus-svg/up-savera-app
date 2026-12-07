@@ -1,6 +1,12 @@
 package com.osia.offline
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
 import android.os.StatFs
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -20,6 +26,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     override suspend fun doWork(): Result {
+        setForeground(createForegroundInfo())
         val target = ModelFiles.modelFile(applicationContext)
         val dir = target.parentFile ?: return Result.failure()
         if (!dir.exists() && !dir.mkdirs()) return Result.failure()
@@ -72,6 +79,26 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
             Result.success()
         } catch (_: Exception) {
             if (runAttemptCount < 5) Result.retry() else Result.failure()
+        }
+    }
+
+    private fun createForegroundInfo(): ForegroundInfo {
+        val channelId = "model_download"
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(channelId, "AI model download", NotificationManager.IMPORTANCE_LOW))
+        }
+        val notification = NotificationCompat.Builder(applicationContext, channelId)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("OSIA AI मॉडल डाउनलोड")
+            .setContentText("Gemma 4 E2B IT मॉडल डाउनलोड हो रहा है")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(1201, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(1201, notification)
         }
     }
 
