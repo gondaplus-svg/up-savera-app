@@ -13,14 +13,14 @@ This is the first native-extension implementation track for the single-file Kodu
 
 | Block | Purpose |
 |---|---|
-| SetModelPath(path) | Point to a local model file |
+| DownloadModel(url, path, bytes, sha256) | Resumable HTTPS download, exact size check, SHA-256 verification |\n| SetModelPath(path) | Point to a local model file |
 | Initialize() | Initialize GPU engine; retry with CPU if GPU initialization fails |
 | GenerateText(prompt) | Stream local text generation |
 | AnalyzeImage(path, prompt) | Send local image plus prompt to multimodal inference |
 | Sha256(path) | Calculate SHA-256 of a local file |
 | CloseEngine() | Release engine resources |
 
-Events: StatusChanged, TokenGenerated, GotResponse, ErrorOccurred.
+Events: DownloadProgress, DownloadFinished, StatusChanged, TokenGenerated, GotResponse, ErrorOccurred.
 
 ## Important implementation status
 
