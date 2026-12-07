@@ -20,6 +20,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -32,6 +35,74 @@ class OSIAOfflineAI(container: ComponentContainer) :
     private var engine: Engine? = null
     private val busy = AtomicBoolean(false)
     private var modelPath: String = ""
+
+
+    @SimpleFunction(description = "Download a model with HTTP Range resume and verify exact size and SHA-256. Progress is reported by DownloadProgress.")
+    fun DownloadModel(url: String, targetPath: String, expectedBytes: Long, expectedSha256: String) {
+        if (!url.startsWith("https://") || expectedBytes <= 0L || expectedSha256.length != 64) {
+            ErrorOccurred("INVALID_DOWNLOAD_ARGUMENTS", "HTTPS URL, positive byte count, and SHA-256 are required.")
+            return
+        }
+        if (!busy.compareAndSet(false, true)) {
+            ErrorOccurred("BUSY", "Another model operation is running.")
+            return
+        }
+        scope.launch {
+            val target = File(targetPath)
+            val part = File(target.parentFile ?: File(form.filesDir, "models"), target.name + ".part")
+            var connection: HttpURLConnection? = null
+            try {
+                part.parentFile?.mkdirs()
+                var offset = if (part.exists()) part.length() else 0L
+                if (offset > expectedBytes) { part.delete(); offset = 0L }
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 30000
+                    readTimeout = 60000
+                    instanceFollowRedirects = true
+                    setRequestProperty("Accept-Encoding", "identity")
+                    if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+                    connect()
+                }
+                val code = connection.responseCode
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                if (offset > 0L && code != HttpURLConnection.HTTP_PARTIAL) {
+                    part.delete()
+                    offset = 0L
+                }
+                val total = expectedBytes
+                connection.inputStream.use { input ->
+                    FileOutputStream(part, offset > 0L).use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        var downloaded = offset
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            val percent = ((downloaded * 100L) / total).coerceIn(0L, 100L).toInt()
+                            post { DownloadProgress(downloaded, total, percent) }
+                            if (downloaded > expectedBytes) throw IllegalStateException("Downloaded file exceeds expected size.")
+                        }
+                        output.fd.sync()
+                    }
+                }
+                if (part.length() != expectedBytes) throw IllegalStateException("Size mismatch: ${part.length()} / $expectedBytes")
+                val actualHash = sha256File(part)
+                if (!actualHash.equals(expectedSha256, ignoreCase = true)) throw IllegalStateException("SHA-256 mismatch: $actualHash")
+                target.parentFile?.mkdirs()
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) throw IllegalStateException("Could not finalize downloaded model file.")
+                modelPath = target.absolutePath
+                post { DownloadFinished(target.absolutePath) }
+                post { StatusChanged("MODEL_VERIFIED") }
+            } catch (t: Throwable) {
+                post { ErrorOccurred("DOWNLOAD_FAILED", t.message ?: t.javaClass.simpleName) }
+            } finally {
+                connection?.disconnect()
+                busy.set(false)
+            }
+        }
+    }
 
     @SimpleFunction(description = "Set the absolute path of the verified .litertlm model in app-private storage.")
     fun SetModelPath(path: String) {
@@ -145,6 +216,12 @@ class OSIAOfflineAI(container: ComponentContainer) :
         } catch (_: Throwable) { "" }
     }
 
+    @SimpleEvent(description = "Fires with verified model download progress in bytes and percent.")
+    fun DownloadProgress(downloadedBytes: Long, totalBytes: Long, percent: Int) { EventDispatcher.dispatchEvent(this, "DownloadProgress", downloadedBytes, totalBytes, percent) }
+
+    @SimpleEvent(description = "Fires when the downloaded model passes size and SHA-256 validation.")
+    fun DownloadFinished(path: String) { EventDispatcher.dispatchEvent(this, "DownloadFinished", path) }
+
     @SimpleEvent(description = "Fires when model or engine state changes.")
     fun StatusChanged(status: String) { EventDispatcher.dispatchEvent(this, "StatusChanged", status) }
 
@@ -156,6 +233,19 @@ class OSIAOfflineAI(container: ComponentContainer) :
 
     @SimpleEvent(description = "Fires when an operation fails.")
     fun ErrorOccurred(code: String, message: String) { EventDispatcher.dispatchEvent(this, "ErrorOccurred", code, message) }
+
+    private fun sha256File(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private fun post(action: () -> Unit) { main.post(action) }
 
