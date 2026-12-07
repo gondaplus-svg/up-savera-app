@@ -88,7 +88,9 @@ private fun OsiaApp() {
                                 try {
                                     val engine = ai ?: LocalAiEngine(modelFile).also { it.initialize(); ai = it }
                                     val imageFile = selectedImage?.let { ModelFiles.copyImageToCache(context, it) }
+                                    chatDao.insert(ChatMessageEntity(role = "user", content = prompt.ifBlank { "[फोटो का विश्लेषण]" }))
                                     answer = engine.ask(prompt, imageFile)
+                                    chatDao.insert(ChatMessageEntity(role = "assistant", content = answer))
                                     imageFile?.delete()
                                 } catch (t: Throwable) { error = t.message ?: "AI inference failed" }
                                 finally { busy = false }
@@ -98,10 +100,18 @@ private fun OsiaApp() {
                     selectedImage?.let { Text("फोटो चुनी गई है।") }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {\n                        items(chatMessages.value, key = { it.id }) { message ->\n                            Surface(color = if (message.role == "user") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {\n                                Column(Modifier.fillMaxWidth().padding(12.dp)) {\n                                    Text(if (message.role == "user") "आप" else "OSIA", style = MaterialTheme.typography.labelMedium)\n                                    Text(message.content)\n                                }\n                            }\n                        }\n                    }
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(chatMessages.value, key = { it.id }) { message ->
+                            Surface(color = if (message.role == "user") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text(if (message.role == "user") "आप" else "OSIA", style = MaterialTheme.typography.labelMedium)
+                                    Text(message.content)
+                                }
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                Text("मॉडल फोन पर चलता है। AI जवाब बनाने के लिए कोई सर्वर/API कॉल नहीं है।")
+                Text("चैट हिस्ट्री फोन में स्थानीय रूप से सेव होती है। AI जवाब बनाने के लिए कोई सर्वर/API कॉल नहीं है।")
             }
         }
     }
