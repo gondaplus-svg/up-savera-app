@@ -2,6 +2,7 @@ package com.osia.offlineai
 
 import android.os.Handler
 import android.os.Looper
+import com.google.appinventor.components.annotations.Extension
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -27,6 +28,7 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Kodular bridge for local LiteRT-LM inference. No cloud inference is used. */
+@Extension(description = "On-device Gemma 4 E2B IT chat and image analysis. No cloud inference.")
 class OSIAOfflineAI(container: ComponentContainer) :
     AndroidNonvisibleComponent(container.`$form`()) {
 
