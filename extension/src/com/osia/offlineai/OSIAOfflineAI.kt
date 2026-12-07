@@ -88,7 +88,7 @@ class OSIAOfflineAI(container: ComponentContainer) :
                 active.createConversation().use { conversation ->
                     val output = StringBuilder()
                     conversation.sendMessageAsync(prompt).catch { throw it }.collect { message ->
-                        val chunk = message.toString()
+                        val chunk = message.text
                         output.append(chunk)
                         post { TokenGenerated(chunk) }
                     }
@@ -114,7 +114,7 @@ class OSIAOfflineAI(container: ComponentContainer) :
                         Content.ImageFile(image.absolutePath),
                         Content.Text(prompt.ifBlank { "Describe this image." })
                     ))
-                    post { GotResponse(response.toString()) }
+                    post { GotResponse(response.text) }
                 }
             } catch (t: Throwable) {
                 post { ErrorOccurred("VISION_FAILED", t.message ?: t.javaClass.simpleName) }
