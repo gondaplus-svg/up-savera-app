@@ -20,6 +20,11 @@ jobs:
           java-version: "21"
       - name: Set up Rush 2
         uses: shreyashsaitwal/rush-cli@v2
+      - name: Restore JDK 21 toolchain after Rush setup
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Build OSIA AIX
         working-directory: extension
         run: rush build
