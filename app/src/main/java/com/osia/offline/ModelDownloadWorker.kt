@@ -47,19 +47,17 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
                 val append = safeOffset > 0 && response.code == 206
                 var copied = if (append) safeOffset else 0L
                 body.byteStream().use { input ->
-                    temp.outputStream().buffered().let { raw ->
-                        val output = if (append) java.io.BufferedOutputStream(java.io.FileOutputStream(temp, true)) else raw
-                        output.use {
-                            val buffer = ByteArray(1024 * 1024)
-                            while (true) {
-                                if (isStopped) return Result.retry()
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                it.write(buffer, 0, count)
-                                copied += count
-                                val pct = ((copied * 100) / ModelFiles.EXPECTED_BYTES).toInt().coerceIn(0, 99)
-                                setProgress(Data.Builder().putInt(KEY_PROGRESS, pct).build())
-                            }
+                    val output = if (append) java.io.BufferedOutputStream(java.io.FileOutputStream(temp, true)) else temp.outputStream().buffered()
+                    output.use {
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            if (isStopped) return Result.retry()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            it.write(buffer, 0, count)
+                            copied += count
+                            val pct = ((copied * 100) / ModelFiles.EXPECTED_BYTES).toInt().coerceIn(0, 99)
+                            setProgress(Data.Builder().putInt(KEY_PROGRESS, pct).build())
                         }
                     }
                 }
