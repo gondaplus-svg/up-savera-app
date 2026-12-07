@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - name: Set up Rush 2
         uses: shreyashsaitwal/rush-cli@v2
       - name: Build OSIA AIX
