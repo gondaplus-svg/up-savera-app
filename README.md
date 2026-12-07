@@ -14,3 +14,5 @@ Native Android app project using Kotlin, Jetpack Compose and LiteRT-LM. It downl
 - Clearing app data or reinstalling removes the model and requires downloading it again.
 
 See docs/IMPLEMENTATION_STATUS.md for remaining validation and release tasks. This source bootstrap is not yet device-certified.
+
+Pull-request builds are configured through GitHub Actions.
