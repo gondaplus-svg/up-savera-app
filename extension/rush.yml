@@ -1,0 +1,16 @@
+name: OSIAOfflineAI
+package: com.osia.offlineai
+version: 0.1.0
+min_sdk: 26
+license: Apache-2.0
+description: "On-device Gemma 4 E2B inference bridge for Kodular. No cloud inference."
+authors:
+  - "OSIA"
+dependencies:
+  - com.google.ai.edge.litertlm:litertlm-android:0.16.1
+  - org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2
+repositories:
+  - https://maven.google.com
+build:
+  kotlin:
+    enable: true
