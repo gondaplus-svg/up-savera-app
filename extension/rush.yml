@@ -1,11 +1,11 @@
 version: '0.1.1'
 min_sdk: 26
 license: Apache-2.0
-authors:
-  - OSIA
 kotlin:
   compiler_version: '2.4.20'
 dependencies:
   - org.jetbrains.kotlin:kotlin-stdlib:2.4.20
   - com.google.ai.edge.litertlm:litertlm-android:0.16.1
   - org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2
+original_names:
+  - com.google.ai.edge.litertlm
