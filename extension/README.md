@@ -27,7 +27,7 @@ Events: DownloadProgress, DownloadFinished, StatusChanged, TokenGenerated, GotRe
 This is a source-level first pass, not a released or verified AIX. The GitHub Actions workflow is intended to compile it. Compilation may expose Rush metadata, Kotlin API, dependency shading, or native-library keep-rule changes that must be corrected before packaging.
 
 The downloader and the AIA designer/blocks are separate remaining work:
-1. Add resumable model download with exact byte-count and SHA-256 enforcement.
+1. Harden and test resumable model download against HTTP 200/206, interrupted transfer, wrong length, and wrong digest.
 2. Confirm the model URL and pinned model revision against the model card.
 3. Add persistent local chat history and cancellation.
 4. Build the AIA Screen1 designer metadata and connected blocks.
