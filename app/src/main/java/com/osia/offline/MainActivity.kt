@@ -50,8 +50,9 @@ private fun OsiaApp() {
             modelReady = modelFile.exists() && modelFile.length() == ModelFiles.EXPECTED_BYTES
         }
     }
+    val currentAi by rememberUpdatedState(ai)
     DisposableEffect(Unit) {
-        onDispose { ai?.close(); ai = null }
+        onDispose { currentAi?.close() }
     }
 
     MaterialTheme {
