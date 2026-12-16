@@ -175,7 +175,6 @@ class MainActivity : ComponentActivity() {
                 modelPath = model.absolutePath,
                 cacheDir = cacheDir.absolutePath,
                 backend = Backend.GPU(),
-                visionBackend = Backend.GPU()
             ))
             try {
                 gpu.initialize()
@@ -188,7 +187,6 @@ class MainActivity : ComponentActivity() {
                     modelPath = model.absolutePath,
                     cacheDir = cacheDir.absolutePath,
                     backend = Backend.CPU(),
-                    visionBackend = Backend.CPU()
                 ))
                 cpu.initialize()
                 engine = cpu
