@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 temp.delete()
                 return@withContext "यह Gemma 4 E2B मॉडल की सही फाइल नहीं है या फाइल अधूरी/क्षतिग्रस्त है।"
             }
-            val target = File(filesDir, "model.litertlm")
+            val target = File(File(filesDir, "models"), "gemma-4-E2B-it.litertlm")
             if (target.exists()) target.delete()
             if (!temp.renameTo(target)) return@withContext "मॉडल फाइल सेव नहीं हो सकी।"
             "सही Gemma 4 E2B मॉडल इम्पोर्ट और सत्यापित हो गया। अब मॉडल लोड करें।"
