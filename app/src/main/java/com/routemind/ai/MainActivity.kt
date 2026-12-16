@@ -97,95 +97,63 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun downloadModel(progress: (String) -> Unit, shouldCancel: () -> Boolean): String = withContext(Dispatchers.IO) {
-        val expectedSize = 2_588_147_712L
-        val expectedSha = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
-        val target = File(filesDir, "model.litertlm")
-        val part = File(filesDir, "model.litertlm.part")
-        if (target.exists() && target.length() == expectedSize && sha256(target) == expectedSha) {
-            return@withContext "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
-        }
-        if (target.exists()) target.delete()
-        if (filesDir.usableSpace < expectedSize + 1_000_000_000L) {
-            return@withContext "मॉडल डाउनलोड करने के लिए कम-से-कम 3.6 GB खाली स्टोरेज चाहिए।"
-        }
-        try {
-            val url = URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm")
-            var offset = if (part.exists()) part.length() else 0L
-            if (offset == expectedSize) {
-                if (sha256(part) == expectedSha) {
-                    if (target.exists()) target.delete()
-                    if (part.renameTo(target)) return@withContext "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
-                    return@withContext "सत्यापित मॉडल को सेव नहीं किया जा सका।"
+    private suspend fun downloadModel(progress: (String) -> Unit, shouldCancel: () -> Boolean): String =
+        withContext(Dispatchers.IO) {
+            try {
+                val workManager = androidx.work.WorkManager.getInstance(this@MainActivity)
+                val existing = workManager.getWorkInfosForUniqueWork(ModelDownloadWorker.UNIQUE_WORK).get()
+                val active = existing.firstOrNull {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.BLOCKED
                 }
-                part.delete()
-                offset = 0L
-            } else if (offset > expectedSize) {
-                part.delete()
-                offset = 0L
-            }
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 30000
-                readTimeout = 120000
-                instanceFollowRedirects = true
-                if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
-            }
-            connection.connect()
-            if (connection.responseCode == 416 && offset > 0L) {
-                connection.disconnect()
-                part.delete()
-                return@withContext downloadModel(progress, shouldCancel)
-            }
-            if (connection.responseCode !in listOf(200, 206)) {
-                val code = connection.responseCode
-                connection.disconnect()
-                return@withContext "डाउनलोड सर्वर ने HTTP $code लौटाया।"
-            }
-            val append = offset > 0L && connection.responseCode == 206
-            if (!append && part.exists()) part.delete()
-            val total = expectedSize
-            connection.inputStream.use { input ->
-                FileOutputStream(part, append).buffered().use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    var count: Int
-                    var done = if (append) offset else 0L
-                    var cancelled = false
-                    while (input.read(buffer).also { count = it } != -1) {
-                        if (shouldCancel()) {
-                            cancelled = true
-                            break
-                        }
-                        output.write(buffer, 0, count)
-                        done += count
-                        withContext(Dispatchers.Main) {
-                            progress("Gemma 4 डाउनलोड: ${(done * 100 / total).coerceIn(0, 100)}%")
-                        }
+                val request = if (active != null) null else {
+                    val data = androidx.work.Data.Builder()
+                        .putLong(ModelDownloadWorker.KEY_SIZE, ModelDownloadWorker.EXPECTED_SIZE)
+                        .putString(ModelDownloadWorker.KEY_SHA, ModelDownloadWorker.EXPECTED_SHA)
+                        .build()
+                    androidx.work.OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                        .setInputData(data)
+                        .build()
+                }
+                val workId = active?.id ?: run {
+                    val req = request!!
+                    workManager.enqueueUniqueWork(
+                        ModelDownloadWorker.UNIQUE_WORK,
+                        androidx.work.ExistingWorkPolicy.KEEP,
+                        req
+                    ).result.get()
+                    req.id
+                }
+                while (true) {
+                    if (shouldCancel()) {
+                        workManager.cancelWorkById(workId)
+                        return@withContext "डाउनलोड रोका गया। अगली बार इसी अधूरी फाइल से जारी होगा।"
                     }
-                    if (cancelled) {
-                        output.flush()
+                    val info = workManager.getWorkInfoById(workId).get()
+                        ?: return@withContext "डाउनलोड की स्थिति प्राप्त नहीं हुई। दोबारा प्रयास करें।"
+                    val message = info.progress.getString("message")
+                    val percent = info.progress.getInt("progress", 0)
+                    if (!message.isNullOrBlank()) {
+                        withContext(Dispatchers.Main) { progress(message) }
+                    } else if (percent > 0) {
+                        withContext(Dispatchers.Main) { progress("Gemma 4 डाउनलोड: $percent%") }
+                    }
+                    when (info.state) {
+                        androidx.work.WorkInfo.State.SUCCEEDED ->
+                            return@withContext "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
+                        androidx.work.WorkInfo.State.FAILED ->
+                            return@withContext "मॉडल डाउनलोड विफल: ${info.outputData.getString("error") ?: "अज्ञात त्रुटि"}"
+                        androidx.work.WorkInfo.State.CANCELLED ->
+                            return@withContext "डाउनलोड रोका गया। अगली बार इसी अधूरी फाइल से जारी होगा।"
+                        else -> kotlinx.coroutines.delay(500)
                     }
                 }
+                "डाउनलोड प्रक्रिया समाप्त हुई।"
+            } catch (e: Exception) {
+                "डाउनलोड स्थिति प्राप्त नहीं हुई: ${e.message}"
             }
-            connection.disconnect()
-            if (shouldCancel()) {
-                return@withContext "डाउनलोड रोक दिया गया। अगली बार यहीं से जारी होगा।"
-            }
-            if (part.length() != expectedSize) {
-                return@withContext "डाउनलोड अधूरा है। ${part.length()} / $expectedSize बाइट मिले; दोबारा प्रयास करें।"
-            }
-            progress("मॉडल की SHA-256 जाँच हो रही है…")
-            val actualSha = sha256(part)
-            if (actualSha != expectedSha) {
-                part.delete()
-                return@withContext "मॉडल की सुरक्षा जाँच विफल हुई। खराब फाइल हटाई गई; दोबारा डाउनलोड करें।"
-            }
-            if (target.exists()) target.delete()
-            if (!part.renameTo(target)) return@withContext "सत्यापित मॉडल को सेव नहीं किया जा सका।"
-            "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
-        } catch (e: Exception) {
-            "डाउनलोड रुका: ${e.message}. उपलब्ध अधूरा डाउनलोड अगली बार जारी रहेगा।"
         }
-    }
 
 
     private suspend fun loadModel(): String = withContext(Dispatchers.IO) {
