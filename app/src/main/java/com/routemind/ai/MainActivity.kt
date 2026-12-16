@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 ask = ::ask,
                 copyImage = ::copyImage,
                 openModelTerms = {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/InternVL3_5-1B")))
                 }
             )
         }
@@ -83,15 +83,15 @@ class MainActivity : ComponentActivity() {
         try {
             contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().buffered().use(input::copyTo) }
                 ?: return@withContext "चुनी गई फाइल पढ़ी नहीं जा सकी।"
-            if (temp.length() != 2_588_147_712L || sha256(temp) != "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c") {
+            if (temp.length() != 819_838_976L || sha256(temp) != "f861075ddc32895ae9e3f395889e0eba25ab99afd3a9596041ca3d1737cbd689") {
                 temp.delete()
-                return@withContext "यह Gemma 4 E2B मॉडल की सही फाइल नहीं है या फाइल अधूरी/क्षतिग्रस्त है।"
+                return@withContext "यह InternVL 3.5-1B मॉडल की सही फाइल नहीं है या फाइल अधूरी/क्षतिग्रस्त है।"
             }
             val modelDir = File(filesDir, "models").apply { mkdirs() }
-            val target = File(modelDir, "gemma-4-E2B-it.litertlm")
+            val target = File(modelDir, "InternVL3_5-1B-model.litertlm")
             if (target.exists()) target.delete()
             if (!temp.renameTo(target)) return@withContext "मॉडल फाइल सेव नहीं हो सकी।"
-            "सही Gemma 4 E2B मॉडल इम्पोर्ट और सत्यापित हो गया। अब मॉडल लोड करें।"
+            "सही InternVL 3.5-1B मॉडल इम्पोर्ट और सत्यापित हो गया। अब मॉडल लोड करें।"
         } catch (e: Exception) {
             temp.delete()
             "मॉडल इम्पोर्ट विफल: ${e.message}"
@@ -141,11 +141,11 @@ class MainActivity : ComponentActivity() {
                     if (!message.isNullOrBlank()) {
                         withContext(Dispatchers.Main) { progress(message) }
                     } else if (percent > 0) {
-                        withContext(Dispatchers.Main) { progress("Gemma 4 डाउनलोड: $percent%") }
+                        withContext(Dispatchers.Main) { progress("InternVL 3.5 डाउनलोड: $percent%") }
                     }
                     when (info.state) {
                         androidx.work.WorkInfo.State.SUCCEEDED ->
-                            return@withContext "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
+                            return@withContext "InternVL 3.5-1B मॉडल डाउनलोड और सत्यापित हो गया।"
                         androidx.work.WorkInfo.State.FAILED ->
                             return@withContext "मॉडल डाउनलोड विफल: ${info.outputData.getString("error") ?: "अज्ञात त्रुटि"}"
                         androidx.work.WorkInfo.State.CANCELLED ->
@@ -161,10 +161,10 @@ class MainActivity : ComponentActivity() {
 
 
     private suspend fun loadModel(): String = withContext(Dispatchers.IO) {
-        val model = File(File(filesDir, "models"), "gemma-4-E2B-it.litertlm")
+        val model = File(File(filesDir, "models"), "InternVL3_5-1B-model.litertlm")
         val expectedSize = ModelDownloadWorker.EXPECTED_SIZE
         val expectedSha = ModelDownloadWorker.EXPECTED_SHA
-        if (!model.exists()) return@withContext "पहले Gemma 4 E2B मॉडल डाउनलोड करें।"
+        if (!model.exists()) return@withContext "पहले InternVL 3.5-1B मॉडल डाउनलोड करें।"
         if (model.length() != expectedSize || sha256(model) != expectedSha) {
             return@withContext "मॉडल फाइल की जाँच विफल हुई। कृपया मॉडल दोबारा डाउनलोड करें।"
         }
@@ -284,7 +284,7 @@ private fun RouteMindApp(
                         onClick = { task = "download"; busy = true },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (2.59 GB)") }
+                    ) { Text("InternVL 3.5-1B मॉडल डाउनलोड करें (818 MB)") }
                     if (busy && task == "download") {
                         LinearProgressIndicator(
                             progress = downloadProgress,
@@ -354,7 +354,7 @@ private fun RouteMindApp(
             modelDownloaded = true
             status = "ऑफलाइन AI तैयार है। इंटरनेट की आवश्यकता नहीं है।"
         } else {
-            modelDownloaded = !loaded.startsWith("पहले Gemma 4 E2B मॉडल डाउनलोड करें") &&
+            modelDownloaded = !loaded.startsWith("पहले InternVL 3.5-1B मॉडल डाउनलोड करें") &&
                 !loaded.startsWith("मॉडल फाइल की जाँच विफल")
             status = if (modelDownloaded) loaded else "पहली बार मॉडल डाउनलोड करें।"
         }
@@ -378,7 +378,7 @@ private fun RouteMindApp(
                             downloadProgress = (it / 100f).coerceIn(0f, 1f)
                         }
                     }, { cancelDownload })
-                    if (result.startsWith("Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया")) {
+                    if (result.startsWith("InternVL 3.5-1B मॉडल डाउनलोड और सत्यापित हो गया")) {
                         status = "डाउनलोड पूरा। मॉडल अपने-आप लोड हो रहा है…"
                         val loaded = loadModel()
                         modelReady = loaded.startsWith("ऑफलाइन AI तैयार है")
@@ -389,7 +389,7 @@ private fun RouteMindApp(
                 "load" -> {
                     val loaded = loadModel()
                     modelReady = loaded.startsWith("ऑफलाइन AI तैयार है")
-                    modelDownloaded = !loaded.startsWith("पहले Gemma 4 E2B मॉडल डाउनलोड करें") &&
+                    modelDownloaded = !loaded.startsWith("पहले InternVL 3.5-1B मॉडल डाउनलोड करें") &&
                         !loaded.startsWith("मॉडल फाइल की जाँच विफल")
                     loaded
                 }
