@@ -1,0 +1,38 @@
+name: Publish RouteMind APK
+on:
+  workflow_run:
+    workflows: ["Android build"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK artifact from successful build
+        uses: actions/download-artifact@v4
+        with:
+          name: routemind-debug-apk
+          path: release-assets
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Publish versioned GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          APK="release-assets/app-debug.apk"
+          test -s "$APK"
+          mv "$APK" release-assets/RouteMind-AI.apk
+          TAG="v0.1.0-build.${RUN_NUMBER}"
+          gh release create "$TAG" release-assets/RouteMind-AI.apk \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "RouteMind AI ${TAG}" \
+            --notes "Automated Android debug build from workflow run ${RUN_ID}. This is a test build; install and verify on a compatible Android device."
