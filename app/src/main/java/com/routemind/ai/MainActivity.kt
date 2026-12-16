@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val output = StringBuilder()
-            output.append(c.sendMessageAsync(contents).toString())
+            c.sendMessageAsync(contents).collect { chunk -> output.append(chunk.toString()) }
             output.toString().ifBlank { "मॉडल से कोई उत्तर प्राप्त नहीं हुआ।" }
         } catch (e: Exception) {
             "उत्तर तैयार नहीं हुआ: ${e.message}"
