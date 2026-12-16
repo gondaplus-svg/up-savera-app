@@ -272,6 +272,7 @@ private fun RouteMindApp(
     var input by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("पहली बार लगभग 2.6 GB मॉडल डाउनलोड करें।") }
     var busy by remember { mutableStateOf(false) }
+    var modelReady by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     var task by remember { mutableStateOf("ask") }
     var selectedImage by remember { mutableStateOf<String?>(null) }
@@ -290,23 +291,12 @@ private fun RouteMindApp(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(
-                    onClick = openModelTerms,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Gemma 4 मॉडल विवरण और लाइसेंस") }
-                Button(
-                    onClick = { task = "download"; busy = true },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (2.59 GB)") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                        Text("मॉडल इम्पोर्ट")
-                    }
-                    OutlinedButton(onClick = { task = "load"; busy = true }, enabled = !busy) {
-                        Text("मॉडल लोड करें")
-                    }
+                if (!modelReady) {
+                    Button(
+                        onClick = { task = "download"; busy = true },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (2.59 GB)") }
                 }
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
@@ -359,6 +349,16 @@ private fun RouteMindApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        val loaded = loadModel()
+        if (loaded.startsWith("ऑफलाइन AI तैयार है")) {
+            modelReady = true
+            status = "ऑफलाइन AI तैयार है। इंटरनेट की आवश्यकता नहीं है।"
+        } else {
+            status = "पहली बार मॉडल डाउनलोड करें।"
+        }
+    }
+
     LaunchedEffect(busy, pending, task) {
         if (!busy) return@LaunchedEffect
         try {
@@ -368,8 +368,20 @@ private fun RouteMindApp(
                     selectedImage = copyImage(Uri.parse(pending!!))
                     "तस्वीर चुन ली गई है। अब सवाल लिखकर भेजें।"
                 }
-                "download" -> downloadModel { progress -> status = progress }
-                "load" -> loadModel()
+                "download" -> {
+                    val result = downloadModel { progress -> status = progress }
+                    if (result.startsWith("Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया")) {
+                        status = "डाउनलोड पूरा। मॉडल अपने-आप लोड हो रहा है…"
+                        val loaded = loadModel()
+                        modelReady = loaded.startsWith("ऑफलाइन AI तैयार है")
+                        loaded
+                    } else result
+                }
+                "load" -> {
+                    val loaded = loadModel()
+                    modelReady = loaded.startsWith("ऑफलाइन AI तैयार है")
+                    loaded
+                }
                 else -> {
                     val reply = ask(pending.orEmpty(), selectedImage)
                     messages.add(ChatLine(reply, false))
