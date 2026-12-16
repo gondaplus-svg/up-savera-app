@@ -109,6 +109,6 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         const val KEY_SHA = "model_sha"
         const val MODEL_URL = "https://huggingface.co/litert-community/InternVL3_5-1B/resolve/main/model.litertlm"
         const val EXPECTED_SIZE = 819_838_976L
-        const val EXPECTED_SHA = "f861075ddc32895ae9e3f395889e0eba25ab99afd3a9596041ca3d1737cbd689"
+        const val EXPECTED_SHA = "df984928897c84aa2d6603651850a809dc1fbb2ec5f42c048b988b2d1bd1d456"
     }
 }
