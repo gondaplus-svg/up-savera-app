@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -99,7 +100,7 @@ class MainActivity : ComponentActivity() {
             if (offset > 0 && !append) part.delete()
             val total = if (connection.contentLengthLong > 0) connection.contentLengthLong + if (append) offset else 0 else fallbackBytes
             connection.inputStream.use { input ->
-                part.outputStream(append).buffered().use { output ->
+                FileOutputStream(part, append).buffered().use { output ->
                     if (append) {
                         // Continue an existing partial download.
                     }
