@@ -1,0 +1,87 @@
+package com.routemind.ai
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.Data
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val expectedSize = inputData.getLong(KEY_SIZE, EXPECTED_SIZE)
+        val expectedSha = inputData.getString(KEY_SHA) ?: EXPECTED_SHA
+        val dir = File(applicationContext.filesDir, "models").apply { mkdirs() }
+        val target = File(dir, "gemma-4-E2B-it.litertlm")
+        val part = File(dir, "gemma-4-E2B-it.litertlm.part")
+        fun hash(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        try {
+            if (target.exists() && target.length() == expectedSize && hash(target) == expectedSha) return Result.success()
+            var offset = if (part.exists()) part.length() else 0L
+            if (offset > expectedSize) { part.delete(); offset = 0L }
+            if (offset == expectedSize) {
+                if (hash(part) == expectedSha) {
+                    if (target.exists()) target.delete()
+                    if (part.renameTo(target)) return Result.success()
+                }
+                part.delete(); offset = 0L
+            }
+            val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 30000; readTimeout = 120000; instanceFollowRedirects = true
+                setRequestProperty("Accept-Encoding", "identity")
+                if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+            }
+            connection.connect()
+            val code = connection.responseCode
+            if (code == 416 && offset > 0L) { connection.disconnect(); part.delete(); return Result.retry() }
+            if (code != 200 && code != 206) {
+                connection.disconnect()
+                return if (code >= 500 || code == 429) Result.retry() else Result.failure(Data.Builder().putString("error", "HTTP $code").build())
+            }
+            val append = offset > 0L && code == 206
+            if (offset > 0L && code == 200) { part.delete(); offset = 0L }
+            connection.inputStream.use { input ->
+                FileOutputStream(part, append).buffered().use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    var received = if (append) offset else 0L
+                    while (true) {
+                        if (isStopped) return Result.retry()
+                        val n = input.read(buffer); if (n < 0) break
+                        output.write(buffer, 0, n); received += n
+                        val pct = ((received * 100L) / expectedSize).toInt().coerceIn(0, 100)
+                        setProgress(Data.Builder().putInt("progress", pct).putLong("received", received)
+                            .putLong("total", expectedSize).putString("message", "Gemma 4 डाउनलोड: $pct%").build())
+                    }
+                    output.flush()
+                }
+            }
+            connection.disconnect()
+            if (part.length() != expectedSize) return Result.retry()
+            setProgress(Data.Builder().putInt("progress", 100).putString("message", "मॉडल की सुरक्षा जाँच हो रही है…").build())
+            if (hash(part) != expectedSha) { part.delete(); return Result.failure(Data.Builder().putString("error", "SHA-256 सत्यापन विफल").build()) }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) return Result.retry()
+            return Result.success()
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+    }
+    companion object {
+        const val UNIQUE_WORK = "routemind-gemma4-e2b-download"
+        const val KEY_SIZE = "model_size"
+        const val KEY_SHA = "model_sha"
+        const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
+        const val EXPECTED_SIZE = 2_588_147_712L
+        const val EXPECTED_SHA = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+    }
+}
