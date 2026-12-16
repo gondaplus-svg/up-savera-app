@@ -75,7 +75,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                         output.write(buffer, 0, n); received += n
                         val pct = ((received * 100L) / expectedSize).toInt().coerceIn(0, 100)
                         setProgress(Data.Builder().putInt("progress", pct).putLong("received", received)
-                            .putLong("total", expectedSize).putString("message", "Gemma 4 डाउनलोड: $pct%").build())
+                            .putLong("total", expectedSize).putString("message", "InternVL 3.5 डाउनलोड: $pct%").build())
                     }
                     output.flush()
                 }
@@ -107,7 +107,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         const val UNIQUE_WORK = "routemind-internvl35-1b-download"
         const val KEY_SIZE = "model_size"
         const val KEY_SHA = "model_sha"
-        const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/InternVL3_5-1B-model.litertlm"
+        const val MODEL_URL = "https://huggingface.co/litert-community/InternVL3_5-1B/resolve/main/model.litertlm"
         const val EXPECTED_SIZE = 819_838_976L
         const val EXPECTED_SHA = "f861075ddc32895ae9e3f395889e0eba25ab99afd3a9596041ca3d1737cbd689"
     }
