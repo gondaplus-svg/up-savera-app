@@ -48,8 +48,23 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                 connection.disconnect()
                 return if (code >= 500 || code == 429) Result.retry() else Result.failure(Data.Builder().putString("error", "HTTP $code").build())
             }
-            val append = offset > 0L && code == 206
-            if (offset > 0L && code == 200) { part.delete(); offset = 0L }
+            var append = offset > 0L && code == 206
+            if (offset > 0L && code == 200) {
+                // Server ignored Range: restart this response from byte zero, never append a full file.
+                part.delete()
+                offset = 0L
+                append = false
+            }
+            if (append) {
+                val range = connection.getHeaderField("Content-Range")
+                val match = Regex("^bytes (\\d+)-(\\d+)/(\\d+)$").find(range.orEmpty())
+                val start = match?.groupValues?.get(1)?.toLongOrNull()
+                val total = match?.groupValues?.get(3)?.toLongOrNull()
+                if (start != offset || total != expectedSize) {
+                    connection.disconnect()
+                    return Result.retry()
+                }
+            }
             connection.inputStream.use { input ->
                 FileOutputStream(part, append).buffered().use { output ->
                     val buffer = ByteArray(1024 * 1024)
@@ -66,7 +81,19 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                 }
             }
             connection.disconnect()
-            if (part.length() != expectedSize) return Result.retry()
+            val actualLength = part.length()
+            if (actualLength < expectedSize) {
+                val pct = ((actualLength * 100L) / expectedSize).toInt().coerceIn(0, 99)
+                setProgress(Data.Builder().putInt("progress", pct)
+                    .putLong("received", actualLength).putLong("total", expectedSize)
+                    .putString("message", "डाउनलोड जारी रहेगा: $pct% (अधूरी फाइल सुरक्षित है)")
+                    .build())
+                return Result.retry()
+            }
+            if (actualLength > expectedSize) {
+                part.delete()
+                return Result.failure(Data.Builder().putString("error", "डाउनलोड में अपेक्षित आकार से अधिक डेटा मिला").build())
+            }
             setProgress(Data.Builder().putInt("progress", 100).putString("message", "मॉडल की सुरक्षा जाँच हो रही है…").build())
             if (hash(part) != expectedSha) { part.delete(); return Result.failure(Data.Builder().putString("error", "SHA-256 सत्यापन विफल").build()) }
             if (target.exists()) target.delete()
