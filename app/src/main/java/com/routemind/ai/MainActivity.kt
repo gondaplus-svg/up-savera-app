@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
                 importModel = ::importModel,
                 downloadModel = ::downloadModel,
                 loadModel = ::loadModel,
+                exitApp = { finish() },
                 ask = ::ask,
                 copyImage = ::copyImage,
                 openModelTerms = {
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun downloadModel(progress: (String) -> Unit): String = withContext(Dispatchers.IO) {
+    private suspend fun downloadModel(progress: (String) -> Unit, shouldCancel: () -> Boolean): String = withContext(Dispatchers.IO) {
         val expectedSize = 2_588_147_712L
         val expectedSha = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         val target = File(filesDir, "model.litertlm")
@@ -148,16 +149,27 @@ class MainActivity : ComponentActivity() {
                     val buffer = ByteArray(1024 * 1024)
                     var count: Int
                     var done = if (append) offset else 0L
+                    var cancelled = false
                     while (input.read(buffer).also { count = it } != -1) {
+                        if (shouldCancel()) {
+                            cancelled = true
+                            break
+                        }
                         output.write(buffer, 0, count)
                         done += count
                         withContext(Dispatchers.Main) {
                             progress("Gemma 4 डाउनलोड: ${(done * 100 / total).coerceIn(0, 100)}%")
                         }
                     }
+                    if (cancelled) {
+                        output.flush()
+                    }
                 }
             }
             connection.disconnect()
+            if (shouldCancel()) {
+                return@withContext "डाउनलोड रोक दिया गया। अगली बार यहीं से जारी होगा।"
+            }
             if (part.length() != expectedSize) {
                 return@withContext "डाउनलोड अधूरा है। ${part.length()} / $expectedSize बाइट मिले; दोबारा प्रयास करें।"
             }
@@ -262,8 +274,9 @@ private fun RouteMindApp(
     history: () -> List<ChatLine>,
     save: (List<ChatLine>) -> Unit,
     importModel: suspend (Uri) -> String,
-    downloadModel: suspend ((String) -> Unit) -> String,
+    downloadModel: suspend ((String) -> Unit, () -> Boolean) -> String,
     loadModel: suspend () -> String,
+    exitApp: () -> Unit,
     ask: suspend (String, String?) -> String,
     copyImage: suspend (Uri) -> String,
     openModelTerms: () -> Unit
@@ -273,6 +286,7 @@ private fun RouteMindApp(
     var status by remember { mutableStateOf("पहली बार लगभग 2.6 GB मॉडल डाउनलोड करें।") }
     var busy by remember { mutableStateOf(false) }
     var modelReady by remember { mutableStateOf(false) }
+    var cancelDownload by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     var task by remember { mutableStateOf("ask") }
     var selectedImage by remember { mutableStateOf<String?>(null) }
@@ -297,6 +311,12 @@ private fun RouteMindApp(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (2.59 GB)") }
+                    if (busy && task == "download") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { cancelDownload = true }) { Text("डाउनलोड रोकें") }
+                            OutlinedButton(onClick = exitApp) { Text("बंद करें") }
+                        }
+                    }
                 }
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
@@ -369,7 +389,8 @@ private fun RouteMindApp(
                     "तस्वीर चुन ली गई है। अब सवाल लिखकर भेजें।"
                 }
                 "download" -> {
-                    val result = downloadModel { progress -> status = progress }
+                    cancelDownload = false
+                    val result = downloadModel({ progress -> status = progress }, { cancelDownload })
                     if (result.startsWith("Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया")) {
                         status = "डाउनलोड पूरा। मॉडल अपने-आप लोड हो रहा है…"
                         val loaded = loadModel()
