@@ -111,11 +111,17 @@ class MainActivity : ComponentActivity() {
         try {
             val url = URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm")
             var offset = if (part.exists()) part.length() else 0L
-            if (offset >= expectedSize) {
-                if (offset != expectedSize || sha256(part) != expectedSha) {
-                    part.delete()
-                    offset = 0L
+            if (offset == expectedSize) {
+                if (sha256(part) == expectedSha) {
+                    if (target.exists()) target.delete()
+                    if (part.renameTo(target)) return@withContext "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
+                    return@withContext "सत्यापित मॉडल को सेव नहीं किया जा सका।"
                 }
+                part.delete()
+                offset = 0L
+            } else if (offset > expectedSize) {
+                part.delete()
+                offset = 0L
             }
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 30000
@@ -124,6 +130,11 @@ class MainActivity : ComponentActivity() {
                 if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
             }
             connection.connect()
+            if (connection.responseCode == 416 && offset > 0L) {
+                connection.disconnect()
+                part.delete()
+                return@withContext downloadModel(progress)
+            }
             if (connection.responseCode !in listOf(200, 206)) {
                 val code = connection.responseCode
                 connection.disconnect()
@@ -167,7 +178,12 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun loadModel(): String = withContext(Dispatchers.IO) {
         val model = File(filesDir, "model.litertlm")
+        val expectedSize = 2_588_147_712L
+        val expectedSha = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         if (!model.exists()) return@withContext "पहले Gemma 4 E2B मॉडल डाउनलोड करें।"
+        if (model.length() != expectedSize || sha256(model) != expectedSha) {
+            return@withContext "मॉडल फाइल की जाँच विफल हुई। कृपया मॉडल दोबारा डाउनलोड करें।"
+        }
         try {
             conversation?.close()
             engine?.close()
