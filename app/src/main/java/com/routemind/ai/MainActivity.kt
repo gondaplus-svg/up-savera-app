@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
         try {
             contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().buffered().use(input::copyTo) }
                 ?: return@withContext "चुनी गई फाइल पढ़ी नहीं जा सकी।"
-            if (temp.length() != 819_838_976L || sha256(temp) != "f861075ddc32895ae9e3f395889e0eba25ab99afd3a9596041ca3d1737cbd689") {
+            if (temp.length() != 819_838_976L || sha256(temp) != "df984928897c84aa2d6603651850a809dc1fbb2ec5f42c048b988b2d1bd1d456") {
                 temp.delete()
                 return@withContext "यह InternVL 3.5-1B मॉडल की सही फाइल नहीं है या फाइल अधूरी/क्षतिग्रस्त है।"
             }
