@@ -15,8 +15,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         val expectedSize = inputData.getLong(KEY_SIZE, EXPECTED_SIZE)
         val expectedSha = inputData.getString(KEY_SHA) ?: EXPECTED_SHA
         val dir = File(applicationContext.filesDir, "models").apply { mkdirs() }
-        val target = File(dir, "gemma-4-E2B-it.litertlm")
-        val part = File(dir, "gemma-4-E2B-it.litertlm.part")
+        val target = File(dir, "InternVL3_5-1B-model.litertlm")
+        val part = File(dir, "InternVL3_5-1B-model.litertlm.part")
         fun hash(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
@@ -104,11 +104,11 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         }
     }
     companion object {
-        const val UNIQUE_WORK = "routemind-gemma4-e2b-download"
+        const val UNIQUE_WORK = "routemind-internvl35-1b-download"
         const val KEY_SIZE = "model_size"
         const val KEY_SHA = "model_sha"
-        const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
-        const val EXPECTED_SIZE = 2_588_147_712L
-        const val EXPECTED_SHA = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+        const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/InternVL3_5-1B-model.litertlm"
+        const val EXPECTED_SIZE = 819_838_976L
+        const val EXPECTED_SHA = "f861075ddc32895ae9e3f395889e0eba25ab99afd3a9596041ca3d1737cbd689"
     }
 }
