@@ -286,6 +286,7 @@ private fun RouteMindApp(
     var status by remember { mutableStateOf("पहली बार लगभग 2.6 GB मॉडल डाउनलोड करें।") }
     var busy by remember { mutableStateOf(false) }
     var modelReady by remember { mutableStateOf(false) }
+    var modelDownloaded by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var cancelDownload by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
@@ -306,7 +307,7 @@ private fun RouteMindApp(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                if (!modelReady) {
+                if (!modelDownloaded) {
                     Button(
                         onClick = { task = "download"; busy = true },
                         enabled = !busy,
@@ -339,12 +340,12 @@ private fun RouteMindApp(
                 }
                 if (selectedImage != null) Text("तस्वीर चुनी गई है।")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) {
+                    OutlinedButton(onClick = { imagePicker.launch("image/*") }, enabled = modelReady && !busy) {
                         Text("फोटो चुनें")
                     }
                     OutlinedButton(
                         onClick = { selectedImage = null },
-                        enabled = !busy && selectedImage != null
+                        enabled = modelReady && !busy && selectedImage != null
                     ) { Text("फोटो हटाएँ") }
                 }
                 OutlinedTextField(
@@ -352,7 +353,7 @@ private fun RouteMindApp(
                     onValueChange = { input = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("अपना सवाल लिखें") },
-                    enabled = !busy
+                    enabled = modelReady && !busy
                 )
                 Button(
                     onClick = {
@@ -368,7 +369,7 @@ private fun RouteMindApp(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = (input.isNotBlank() || selectedImage != null) && !busy
+                    enabled = modelReady && (input.isNotBlank() || selectedImage != null) && !busy
                 ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else "भेजें") }
             }
         }
@@ -378,9 +379,12 @@ private fun RouteMindApp(
         val loaded = loadModel()
         if (loaded.startsWith("ऑफलाइन AI तैयार है")) {
             modelReady = true
+            modelDownloaded = true
             status = "ऑफलाइन AI तैयार है। इंटरनेट की आवश्यकता नहीं है।"
         } else {
-            status = "पहली बार मॉडल डाउनलोड करें।"
+            modelDownloaded = !loaded.startsWith("पहले Gemma 4 E2B मॉडल डाउनलोड करें") &&
+                !loaded.startsWith("मॉडल फाइल की जाँच विफल")
+            status = if (modelDownloaded) loaded else "पहली बार मॉडल डाउनलोड करें।"
         }
     }
 
@@ -406,12 +410,15 @@ private fun RouteMindApp(
                         status = "डाउनलोड पूरा। मॉडल अपने-आप लोड हो रहा है…"
                         val loaded = loadModel()
                         modelReady = loaded.startsWith("ऑफलाइन AI तैयार है")
+                        modelDownloaded = true
                         loaded
                     } else result
                 }
                 "load" -> {
                     val loaded = loadModel()
                     modelReady = loaded.startsWith("ऑफलाइन AI तैयार है")
+                    modelDownloaded = !loaded.startsWith("पहले Gemma 4 E2B मॉडल डाउनलोड करें") &&
+                        !loaded.startsWith("मॉडल फाइल की जाँच विफल")
                     loaded
                 }
                 else -> {
