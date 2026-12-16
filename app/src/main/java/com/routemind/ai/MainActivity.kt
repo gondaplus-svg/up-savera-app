@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 ask = ::ask,
                 copyImage = ::copyImage,
                 openModelTerms = {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/google/gemma-3n-E2B-it-litert-lm")))
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
                 }
             )
         }
@@ -71,13 +71,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun downloadModel(token: String, progress: (String) -> Unit): String = withContext(Dispatchers.IO) {
-        val requiredBytes = 3_655_827_456L
+        val fallbackBytes = 2_590_000_000L
         val target = File(filesDir, "model.litertlm")
         val part = File(filesDir, "model.litertlm.part")
-        if (target.exists() && target.length() == requiredBytes) return@withContext "मॉडल पहले से डाउनलोड है। अब मॉडल लोड करें।"
+        if (target.exists() && target.length() > 2_500_000_000L) return@withContext "मॉडल पहले से डाउनलोड है। अब मॉडल लोड करें।"
         if (filesDir.usableSpace < 4_500_000_000L) return@withContext "कम-से-कम 4.5 GB खाली स्टोरेज चाहिए।"
         try {
-            val url = URL("https://huggingface.co/google/gemma-3n-E2B-it-litert-lm/resolve/main/gemma-3n-E2B-it-int4.litertlm")
+            val url = URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm")
             val offset = if (part.exists()) part.length() else 0L
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 30000
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
             }
             val append = offset > 0 && connection.responseCode == 206
             if (offset > 0 && !append) part.delete()
-            val total = if (connection.contentLengthLong > 0) connection.contentLengthLong + if (append) offset else 0 else requiredBytes
+            val total = if (connection.contentLengthLong > 0) connection.contentLengthLong + if (append) offset else 0 else fallbackBytes
             connection.inputStream.use { input ->
                 part.outputStream(append).buffered().use { output ->
                     if (append) {
@@ -114,10 +114,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             connection.disconnect()
-            if (part.length() != requiredBytes) return@withContext "डाउनलोड अधूरा है (${part.length()} bytes)। दोबारा डाउनलोड करें; अधूरी फाइल सुरक्षित है।"
+            if (part.length() < 2_500_000_000L) return@withContext "डाउनलोड अधूरा है (${part.length()} bytes)। दोबारा डाउनलोड करें; अधूरी फाइल सुरक्षित है।"
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) return@withContext "मॉडल फाइल को सुरक्षित नाम नहीं दिया जा सका।"
-            "Gemma 3n E2B मॉडल डाउनलोड हो गया। अब मॉडल लोड करें।"
+            "Gemma 4 E2B मॉडल डाउनलोड हो गया। अब मॉडल लोड करें।"
         } catch (e: Exception) {
             "डाउनलोड रुका: ${e.message}. दोबारा प्रयास करने पर उपलब्ध अधूरा डाउनलोड जारी रहेगा।"
         }
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun loadModel(): String = withContext(Dispatchers.IO) {
         val model = File(filesDir, "model.litertlm")
-        if (!model.exists()) return@withContext "पहले Gemma 3n मॉडल डाउनलोड या इम्पोर्ट करें।"
+        if (!model.exists()) return@withContext "पहले Gemma 4 E2B मॉडल डाउनलोड या इम्पोर्ट करें।"
         try {
             conversation?.close(); engine?.close()
             val e = Engine(EngineConfig(modelPath = model.absolutePath, cacheDir = cacheDir.absolutePath, backend = Backend.GPU(), visionBackend = Backend.GPU()))
@@ -177,7 +177,7 @@ private fun RouteMindApp(
     val messages = remember { mutableStateListOf<ChatLine>().apply { addAll(history()) } }
     var input by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("पहली बार 3.66 GB मॉडल डाउनलोड करें।") }
+    var status by remember { mutableStateOf("पहली बार लगभग 2.6 GB मॉडल डाउनलोड करें।") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     var task by remember { mutableStateOf("ask") }
@@ -191,7 +191,7 @@ private fun RouteMindApp(
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = openModelTerms, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Gemma मॉडल लाइसेंस / एक्सेस खोलें") }
                 OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Hugging Face Access Token") }, singleLine = true, enabled = !busy)
-                Button(onClick = { task = "download"; busy = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Gemma 3n E2B मॉडल डाउनलोड करें (3.66 GB)") }
+                Button(onClick = { task = "download"; busy = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (लगभग 2.6 GB)") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("मॉडल इम्पोर्ट") }
                     OutlinedButton(onClick = { task = "load"; busy = true }, enabled = !busy) { Text("मॉडल लोड करें") }
