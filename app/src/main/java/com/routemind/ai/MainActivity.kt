@@ -164,3 +164,209 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    private suspend fun loadModel(): String = withContext(Dispatchers.IO) {
+        val model = File(filesDir, "model.litertlm")
+        if (!model.exists()) return@withContext "पहले Gemma 4 E2B मॉडल डाउनलोड करें।"
+        try {
+            conversation?.close()
+            engine?.close()
+            val gpu = Engine(EngineConfig(
+                modelPath = model.absolutePath,
+                cacheDir = cacheDir.absolutePath,
+                backend = Backend.GPU(),
+                visionBackend = Backend.GPU()
+            ))
+            try {
+                gpu.initialize()
+                engine = gpu
+                conversation = gpu.createConversation()
+                "ऑफलाइन AI तैयार है। GPU मोड सक्रिय है।"
+            } catch (_: Exception) {
+                gpu.close()
+                val cpu = Engine(EngineConfig(
+                    modelPath = model.absolutePath,
+                    cacheDir = cacheDir.absolutePath,
+                    backend = Backend.CPU(),
+                    visionBackend = Backend.CPU()
+                ))
+                cpu.initialize()
+                engine = cpu
+                conversation = cpu.createConversation()
+                "ऑफलाइन AI तैयार है। CPU मोड सक्रिय है।"
+            }
+        } catch (e: Exception) {
+            "मॉडल लोड नहीं हुआ: ${e.message}"
+        }
+    }
+
+    private suspend fun ask(prompt: String, imagePath: String?): String = withContext(Dispatchers.IO) {
+        val c = conversation ?: return@withContext "पहले ऑफलाइन मॉडल लोड करें।"
+        try {
+            val contents = if (imagePath.isNullOrBlank()) {
+                Contents.of(Content.Text(prompt))
+            } else {
+                Contents.of(
+                    Content.ImageFile(imagePath),
+                    Content.Text(prompt.ifBlank { "इस तस्वीर का हिंदी में विश्लेषण करें।" })
+                )
+            }
+            val output = StringBuilder()
+            c.sendMessageStream(contents).collect { chunk -> output.append(chunk.toString()) }
+            output.toString().ifBlank { "मॉडल से कोई उत्तर प्राप्त नहीं हुआ।" }
+        } catch (e: Exception) {
+            "उत्तर तैयार नहीं हुआ: ${e.message}"
+        }
+    }
+
+    private suspend fun copyImage(uri: Uri): String = withContext(Dispatchers.IO) {
+        val extension = when (contentResolver.getType(uri)?.lowercase()) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/heic", "image/heif" -> "heic"
+            else -> "jpg"
+        }
+        val file = File(cacheDir, "selected-image-${System.currentTimeMillis()}.$extension")
+        contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().buffered().use(input::copyTo)
+        } ?: throw IllegalStateException("तस्वीर पढ़ी नहीं जा सकी")
+        file.absolutePath
+    }
+
+    override fun onDestroy() {
+        conversation?.close()
+        engine?.close()
+        super.onDestroy()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RouteMindApp(
+    history: () -> List<ChatLine>,
+    save: (List<ChatLine>) -> Unit,
+    importModel: suspend (Uri) -> String,
+    downloadModel: suspend ((String) -> Unit) -> String,
+    loadModel: suspend () -> String,
+    ask: suspend (String, String?) -> String,
+    copyImage: suspend (Uri) -> String,
+    openModelTerms: () -> Unit
+) {
+    val messages = remember { mutableStateListOf<ChatLine>().apply { addAll(history()) } }
+    var input by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("पहली बार लगभग 2.6 GB मॉडल डाउनलोड करें।") }
+    var busy by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    var task by remember { mutableStateOf("ask") }
+    var selectedImage by remember { mutableStateOf<String?>(null) }
+
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { pending = uri.toString(); task = "import"; busy = true }
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { pending = uri.toString(); task = "image"; busy = true }
+    }
+
+    MaterialTheme {
+        Scaffold(topBar = { TopAppBar(title = { Text("RouteMind AI") }) }) { pad ->
+            Column(
+                Modifier.fillMaxSize().padding(pad).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(status, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = openModelTerms,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Gemma 4 मॉडल विवरण और लाइसेंस") }
+                Button(
+                    onClick = { task = "download"; busy = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (2.59 GB)") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                        Text("मॉडल इम्पोर्ट")
+                    }
+                    OutlinedButton(onClick = { task = "load"; busy = true }, enabled = !busy) {
+                        Text("मॉडल लोड करें")
+                    }
+                }
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(messages) { message ->
+                        Surface(
+                            color = if (message.user) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.medium
+                        ) {
+                            Text(message.text, Modifier.fillMaxWidth().padding(12.dp))
+                        }
+                    }
+                }
+                if (selectedImage != null) Text("तस्वीर चुनी गई है।")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) {
+                        Text("फोटो चुनें")
+                    }
+                    OutlinedButton(
+                        onClick = { selectedImage = null },
+                        enabled = !busy && selectedImage != null
+                    ) { Text("फोटो हटाएँ") }
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("अपना सवाल लिखें") },
+                    enabled = !busy
+                )
+                Button(
+                    onClick = {
+                        val prompt = input.trim()
+                        if ((prompt.isNotEmpty() || selectedImage != null) && !busy) {
+                            val shown = if (selectedImage != null) "फोटो: ${prompt.ifBlank { "विश्लेषण करें" }}" else prompt
+                            messages.add(ChatLine(shown, true))
+                            save(messages.toList())
+                            input = ""
+                            pending = prompt
+                            task = "ask"
+                            busy = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = (input.isNotBlank() || selectedImage != null) && !busy
+                ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else "भेजें") }
+            }
+        }
+    }
+
+    LaunchedEffect(busy, pending, task) {
+        if (!busy) return@LaunchedEffect
+        try {
+            status = when (task) {
+                "import" -> importModel(Uri.parse(pending!!))
+                "image" -> {
+                    selectedImage = copyImage(Uri.parse(pending!!))
+                    "तस्वीर चुन ली गई है। अब सवाल लिखकर भेजें।"
+                }
+                "download" -> downloadModel { progress -> status = progress }
+                "load" -> loadModel()
+                else -> {
+                    val reply = ask(pending.orEmpty(), selectedImage)
+                    messages.add(ChatLine(reply, false))
+                    save(messages.toList())
+                    selectedImage = null
+                    "उत्तर तैयार है।"
+                }
+            }
+            if (task != "ask") pending = null
+        } catch (e: Exception) {
+            status = "कार्य पूरा नहीं हुआ: ${e.message}"
+        } finally {
+            busy = false
+        }
+    }
+}
