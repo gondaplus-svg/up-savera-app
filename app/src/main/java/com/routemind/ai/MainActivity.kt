@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
             if (connection.responseCode == 416 && offset > 0L) {
                 connection.disconnect()
                 part.delete()
-                return@withContext downloadModel(progress)
+                return@withContext downloadModel(progress, shouldCancel)
             }
             if (connection.responseCode !in listOf(200, 206)) {
                 val code = connection.responseCode
