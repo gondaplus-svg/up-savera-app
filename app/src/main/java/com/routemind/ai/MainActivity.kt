@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
         val target = File(filesDir, "model.litertlm")
         val part = File(filesDir, "model.litertlm.part")
         if (target.exists() && target.length() == expectedSize && sha256(target) == expectedSha) {
-            return@withContext "Gemma 4 E2B मॉडल पहले से डाउनलोड और सत्यापित है। अब मॉडल लोड करें।"
+            return@withContext "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
         }
         if (target.exists()) target.delete()
         if (filesDir.usableSpace < expectedSize + 1_000_000_000L) {
@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
             }
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) return@withContext "सत्यापित मॉडल को सेव नहीं किया जा सका।"
-            "Gemma 4 E2B मॉडल डाउनलोड और SHA-256 से सत्यापित हो गया। अब मॉडल लोड करें।"
+            "Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया।"
         } catch (e: Exception) {
             "डाउनलोड रुका: ${e.message}. उपलब्ध अधूरा डाउनलोड अगली बार जारी रहेगा।"
         }
@@ -286,6 +286,7 @@ private fun RouteMindApp(
     var status by remember { mutableStateOf("पहली बार लगभग 2.6 GB मॉडल डाउनलोड करें।") }
     var busy by remember { mutableStateOf(false) }
     var modelReady by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
     var cancelDownload by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     var task by remember { mutableStateOf("ask") }
@@ -312,6 +313,10 @@ private fun RouteMindApp(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Gemma 4 E2B मॉडल डाउनलोड करें (2.59 GB)") }
                     if (busy && task == "download") {
+                        LinearProgressIndicator(
+                            progress = downloadProgress,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { cancelDownload = true }) { Text("डाउनलोड रोकें") }
                             OutlinedButton(onClick = exitApp) { Text("बंद करें") }
@@ -390,7 +395,13 @@ private fun RouteMindApp(
                 }
                 "download" -> {
                     cancelDownload = false
-                    val result = downloadModel({ progress -> status = progress }, { cancelDownload })
+                    downloadProgress = 0f
+                    val result = downloadModel({ progress ->
+                        status = progress
+                        Regex("(\\d{1,3})%").find(progress)?.groupValues?.get(1)?.toFloatOrNull()?.let {
+                            downloadProgress = (it / 100f).coerceIn(0f, 1f)
+                        }
+                    }, { cancelDownload })
                     if (result.startsWith("Gemma 4 E2B मॉडल डाउनलोड और सत्यापित हो गया")) {
                         status = "डाउनलोड पूरा। मॉडल अपने-आप लोड हो रहा है…"
                         val loaded = loadModel()
