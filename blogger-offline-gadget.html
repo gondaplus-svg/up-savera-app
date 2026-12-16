@@ -1,0 +1,65 @@
+<!-- RouteMind AI: Blogger Offline menu gadget.
+     Adds one button to the existing drawer immediately before #history.
+     Does not modify the Blogger theme XML. -->
+<style>
+  #rm-offline-menu-button {
+    display: block;
+    width: 100%;
+    margin: 0 0 2px;
+    border: 0;
+    border-radius: 12px;
+    background: #f5f7fb;
+    color: #202733;
+    text-align: left;
+    padding: 13px;
+    font: inherit;
+    cursor: pointer;
+  }
+  #rm-offline-menu-button:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+</style>
+<script>
+(function () {
+  'use strict';
+  if (window.__ROUTEMIND_OFFLINE_MENU_GADGET__) return;
+  window.__ROUTEMIND_OFFLINE_MENU_GADGET__ = true;
+
+  var APK_DOWNLOAD_URL =
+    'https://github.com/gondaplus-svg/up-savera-app/releases/latest/download/RouteMind-AI.apk';
+
+  function insertButton() {
+    var drawer = document.querySelector('#drawerBack .drawer');
+    var history = document.getElementById('history');
+    if (!drawer || !history || document.getElementById('rm-offline-menu-button')) return;
+
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'rm-offline-menu-button';
+    button.className = 'menuitem';
+    button.textContent = 'ऑफलाइन';
+    button.setAttribute('aria-label', 'ऑफलाइन ऐप डाउनलोड करें');
+    button.addEventListener('click', function () {
+      window.location.href = APK_DOWNLOAD_URL;
+    });
+
+    history.parentNode.insertBefore(button, history);
+  }
+
+  function start() {
+    insertButton();
+    if (window.MutationObserver && document.documentElement) {
+      var observer = new MutationObserver(insertButton);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+    window.addEventListener('pageshow', insertButton);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+})();
+</script>
