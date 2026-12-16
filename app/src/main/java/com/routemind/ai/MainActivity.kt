@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
                 temp.delete()
                 return@withContext "यह Gemma 4 E2B मॉडल की सही फाइल नहीं है या फाइल अधूरी/क्षतिग्रस्त है।"
             }
-            val target = File(File(filesDir, "models"), "gemma-4-E2B-it.litertlm")
+            val modelDir = File(filesDir, "models").apply { mkdirs() }
+            val target = File(modelDir, "gemma-4-E2B-it.litertlm")
             if (target.exists()) target.delete()
             if (!temp.renameTo(target)) return@withContext "मॉडल फाइल सेव नहीं हो सकी।"
             "सही Gemma 4 E2B मॉडल इम्पोर्ट और सत्यापित हो गया। अब मॉडल लोड करें।"
@@ -160,9 +161,9 @@ class MainActivity : ComponentActivity() {
 
 
     private suspend fun loadModel(): String = withContext(Dispatchers.IO) {
-        val model = File(filesDir, "model.litertlm")
-        val expectedSize = 2_588_147_712L
-        val expectedSha = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+        val model = File(File(filesDir, "models"), "gemma-4-E2B-it.litertlm")
+        val expectedSize = ModelDownloadWorker.EXPECTED_SIZE
+        val expectedSha = ModelDownloadWorker.EXPECTED_SHA
         if (!model.exists()) return@withContext "पहले Gemma 4 E2B मॉडल डाउनलोड करें।"
         if (model.length() != expectedSize || sha256(model) != expectedSha) {
             return@withContext "मॉडल फाइल की जाँच विफल हुई। कृपया मॉडल दोबारा डाउनलोड करें।"
