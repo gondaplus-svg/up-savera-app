@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
                 downloadModel = ::downloadModel,
                 loadModel = ::loadModel,
                 ask = ::ask,
+                copyImage = ::copyImage,
                 openModelTerms = {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/google/gemma-3n-E2B-it-litert-lm")))
                 }
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
             if (offset > 0 && !append) part.delete()
             val total = if (connection.contentLengthLong > 0) connection.contentLengthLong + if (append) offset else 0 else requiredBytes
             connection.inputStream.use { input ->
-                part.outputStream().buffered().use { output ->
+                part.outputStream(append).buffered().use { output ->
                     if (append) {
                         // Continue an existing partial download.
                     }
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
                     while (input.read(buffer).also { count = it } != -1) {
                         output.write(buffer, 0, count)
                         done += count
-                        progress("मॉडल डाउनलोड: ${(done * 100 / total.coerceAtLeast(1)).coerceIn(0, 100)}%")
+                        withContext(Dispatchers.Main) { progress("मॉडल डाउनलोड: ${(done * 100 / total.coerceAtLeast(1)).coerceIn(0, 100)}%") }
                     }
                 }
             }
@@ -170,6 +171,7 @@ private fun RouteMindApp(
     downloadModel: suspend (String, (String) -> Unit) -> String,
     loadModel: suspend () -> String,
     ask: suspend (String, String?) -> String,
+    copyImage: suspend (Uri) -> String,
     openModelTerms: () -> Unit
 ) {
     val messages = remember { mutableStateListOf<ChatLine>().apply { addAll(history()) } }
@@ -220,15 +222,8 @@ private fun RouteMindApp(
             status = when (task) {
                 "import" -> importModel(Uri.parse(pending!!))
                 "image" -> {
-                    selectedImage = pending?.let { Uri.parse(it).let { uri -> 
-                        // Persist a local copy so the runtime can read the image after picker access ends.
-                        val path = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                            val resolver = androidx.compose.ui.platform.LocalContext
-                            uri.toString()
-                        }
-                        path
-                    } }
-                    "तस्वीर चुनी गई है।"
+                    selectedImage = copyImage(Uri.parse(pending!!))
+                    "तस्वीर चुनी गई है। अब सवाल लिखकर भेजें।"
                 }
                 "download" -> downloadModel(token) { status = it }
                 "load" -> loadModel()
