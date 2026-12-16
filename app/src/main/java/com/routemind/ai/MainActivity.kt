@@ -114,6 +114,9 @@ class MainActivity : ComponentActivity() {
                         .build()
                     androidx.work.OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                         .setInputData(data)
+                        .setConstraints(androidx.work.Constraints.Builder()
+                            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                            .build())
                         .build()
                 }
                 val workId = active?.id ?: run {
