@@ -5,7 +5,9 @@ import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class LocalAiEngine(
@@ -15,7 +17,7 @@ class LocalAiEngine(
     private var engine: Engine? = null
     private var conversation: com.google.ai.edge.litertlm.Conversation? = null
 
-    suspend fun initialize() {
+    suspend fun initialize() = withContext(Dispatchers.IO) {
         check(model.isFile && model.length() == spec.expectedBytes) {
             "स्थानीय ${spec.title} मॉडल मौजूद नहीं है या अधूरा है।"
         }
@@ -33,7 +35,7 @@ class LocalAiEngine(
         conversation = localEngine.createConversation()
     }
 
-    suspend fun ask(prompt: String, image: File?): String {
+    suspend fun ask(prompt: String, image: File?): String = withContext(Dispatchers.IO) {
         require(prompt.isNotBlank() || image != null) { "सवाल लिखें या फोटो चुनें।" }
         val chat = checkNotNull(conversation) { "AI इंजन शुरू नहीं हुआ है।" }
         val contents = if (image == null) null else Contents.of(
@@ -41,12 +43,21 @@ class LocalAiEngine(
             Content.Text(prompt.ifBlank { "इस फोटो का विस्तार से विश्लेषण करें।" })
         )
         val result = StringBuilder()
-        if (contents == null) {
-            chat.sendMessageAsync(prompt).collect { result.append(it.toString()) }
-        } else {
-            chat.sendMessageAsync(contents).collect { result.append(it.toString()) }
+        try {
+            if (contents == null) {
+                chat.sendMessageAsync(prompt).collect { result.append(it.toString()) }
+            } else {
+                chat.sendMessageAsync(contents).collect { result.append(it.toString()) }
+            }
+        } finally {
+            // SmolVLM2's published guidance is one image per conversation. Start a
+            // fresh conversation after each image request so later photos are isolated.
+            if (spec == AiModel.SMOLVLM2 && image != null) {
+                conversation?.close()
+                conversation = checkNotNull(engine).createConversation()
+            }
         }
-        return result.toString().ifBlank { "मॉडल ने कोई टेक्स्ट जवाब नहीं दिया।" }
+        result.toString().ifBlank { "मॉडल ने कोई टेक्स्ट जवाब नहीं दिया।" }
     }
 
     override fun close() {
