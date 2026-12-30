@@ -57,6 +57,10 @@ private fun OsiaApp() {
         selectedImage = it
     }
 
+    LaunchedEffect(currentWork?.state, selectedModel) {
+        if (currentWork?.state == WorkInfo.State.SUCCEEDED) refreshFiles++
+    }
+
     val currentAi by rememberUpdatedState(ai)
     DisposableEffect(Unit) {
         onDispose { currentAi?.close() }
