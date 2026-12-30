@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, native-offline-android]
+    branches: [main, native-offline-android, build-199-dual-model]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -26,7 +26,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: OSIA-offline-debug-apk
+          name: RouteMind-Build-199-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -8,12 +8,19 @@ import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.flow.collect
 import java.io.File
 
-class LocalAiEngine(private val model: File) : AutoCloseable {
+class LocalAiEngine(
+    private val model: File,
+    private val spec: AiModel
+) : AutoCloseable {
     private var engine: Engine? = null
     private var conversation: com.google.ai.edge.litertlm.Conversation? = null
 
     suspend fun initialize() {
-        check(model.isFile && model.length() == ModelFiles.EXPECTED_BYTES) { "स्थानीय मॉडल मौजूद नहीं है या अधूरा है।" }
+        check(model.isFile && model.length() == spec.expectedBytes) {
+            "स्थानीय ${spec.title} मॉडल मौजूद नहीं है या अधूरा है।"
+        }
+        // CPU is the conservative common backend for both bundles. GPU can be enabled
+        // after device-specific validation of LiteRT-LM 0.19.0 and this model.
         val localEngine = Engine(
             EngineConfig(
                 modelPath = model.absolutePath,

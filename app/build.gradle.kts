@@ -11,8 +11,8 @@ android {
         applicationId = "com.osia.offline"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 199
+        versionName = "0.3.0-build.199"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -41,6 +41,6 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.3")
     ksp("androidx.room:room-compiler:2.8.3")
     implementation("com.squareup.okhttp3:okhttp:5.1.0")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
